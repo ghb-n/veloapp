@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="logo.png" alt="Velo" width="420" />
+<img src="assets/logo.png" alt="Velo" width="420" />
 
 **Real-time messaging, built for speed and privacy.**
 
