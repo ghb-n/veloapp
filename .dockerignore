@@ -1,0 +1,66 @@
+# Git
+.git
+.gitignore
+
+# Docker
+.dockerignore
+docker-compose*.yml
+Dockerfile*
+
+# Go
+velo_api/go.mod
+velo_api/go.sum
+velo_api/vendor/
+
+# Build outputs
+velo_api/main
+velo_api/*.exe
+velo_api/*.test
+
+# IDE/Editor
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+velo_api/logs/
+
+# Environment files (never commit secrets)
+velo_api/.env
+velo_api/.env.*
+!.env.example
+
+# Test coverage
+*.out
+coverage/
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# C++ build
+velo_desktop/build/
+velo_desktop/*.o
+velo_desktop/*.a
+velo_desktop/*.so
+velo_desktop/CMakeCache.txt
+velo_desktop/CMakeFiles/
+velo_desktop/cmake-build-*/
+
+# Documentation (optional, exclude if you want smaller image)
+*.md
+!README.md
+docs/
+
+# Misc
+*.tmp
+*.temp
+.cache/

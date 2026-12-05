@@ -1,2 +1,88 @@
+# === Environment & Secrets ===
+.env
+.env.*
 velo_api/.env
+velo_api/.env.*
+*.pem
+*.key
+*.crt
+secrets/
+
+# === Docker ===
 docker-compose.yml
+docker-compose.override.yml
+.docker/
+
+# === Go ===
+velo_api/vendor/
+velo_api/main
+velo_api/*.exe
+velo_api/*.test
+velo_api/*.prof
+velo_api/coverage.out
+velo_api/coverage.html
+
+# === C++ Build ===
+velo_desktop/build/
+velo_desktop/*.o
+velo_desktop/*.a
+velo_desktop/*.so
+velo_desktop/*.dll
+velo_desktop/*.exe
+velo_desktop/CMakeCache.txt
+velo_desktop/CMakeFiles/
+velo_desktop/cmake-build-*/
+velo_desktop/velo_desktop
+velo_desktop/*.out
+
+# === IDE/Editor ===
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.project
+.classpath
+.cproject
+.settings/
+*.sublime-project
+*.sublime-workspace
+
+# === OS ===
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# === Logs ===
+*.log
+logs/
+velo_api/logs/
+velo_desktop/logs/
+
+# === Database ===
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+pgdata/
+
+# === Testing ===
+*.test
+*.out
+coverage/
+.nyc_output/
+
+# === Misc ===
+*.tmp
+*.temp
+.cache/
+dist/
+build/
+*.tar.gz
+*.zip
+
+# === Documentation (optional - uncomment to ignore) ===
+# *.md
+# !README.md
+# docs/
