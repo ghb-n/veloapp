@@ -56,7 +56,7 @@ services:
     user: "999:999"
 
   # =============================================================================
-  # Velo API - Production Build
+  # Velo API - Production Build (gRPC)
   # =============================================================================
   api:
     build:
@@ -70,12 +70,10 @@ services:
       - ./velo_api/.env.prod
     environment:
       # Runtime overrides (secrets should come from env_file or Docker secrets)
-      GIN_MODE: release
       DATABASE_URL: postgresql://${DB_USER}:${DB_PASSWORD}@db:5432/${DB_NAME:-velodb}?sslmode=disable
     ports:
-      - "8080:8080"
-      # gRPC port - expose only if needed externally
-      # - "50051:50051"
+      # gRPC port - expose only if needed externally (typically behind load balancer)
+      - "50051:50051"
     depends_on:
       db:
         condition: service_healthy
@@ -113,19 +111,18 @@ services:
     user: "65532:65532"
 
   # =============================================================================
-  # Nginx Reverse Proxy (Production)
+  # gRPC Gateway / Envoy Proxy (Production)
+  # Provides HTTP/JSON -> gRPC translation for web clients
   # =============================================================================
-  nginx:
-    image: nginx:alpine
-    container_name: velo_nginx
+  envoy:
+    image: envoyproxy/envoy:v1.29-latest
+    container_name: velo_envoy
     ports:
-      - "80:80"
-      - "443:443"
+      - "8080:8080"
+      - "8443:8443"
     volumes:
-      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./envoy/envoy.yaml:/etc/envoy/envoy.yaml:ro
       - ./certbot/conf:/etc/letsencrypt:ro
-      - ./certbot/www:/var/www/certbot:ro
     networks:
       - velo-external
     depends_on:
@@ -141,14 +138,25 @@ services:
           memory: 32M
     read_only: true
     tmpfs:
-      - /var/cache/nginx
-      - /var/run
       - /tmp
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
     user: "101:101"
+
+  # =============================================================================
+  # Certbot (Let's Encrypt SSL)
+  # =============================================================================
+  certbot:
+    image: certbot/certbot:latest
+    container_name: velo_certbot
+    volumes:
+      - ./certbot/conf:/etc/letsencrypt
+      - ./certbot/www:/var/www/certbot
+    networks:
+      - velo-external
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done'"
 
   # =============================================================================
   # Certbot (Let's Encrypt SSL)
