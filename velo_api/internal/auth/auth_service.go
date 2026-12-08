@@ -7,6 +7,7 @@ import (
 	"github.com/bwmarrin/snowflake"
 	"github.com/ghb-n/veloapp/veloapi/internal/auth/pb"
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/crypto/bcrypt"
 )
 
 type AuthServiceServer struct {
@@ -36,5 +37,30 @@ func (s *AuthServiceServer) Login(ctx context.Context, req *pb.LoginRequest) (*p
 	return &pb.LoginResponse{
 		Token:  "sample-jwt-token",
 		UserId: userID,
+	}, nil
+}
+
+func (s *AuthServiceServer) Register(ctx context.Context, req *pb.RegisterRequest) (*pb.RegisterResponse, error) {
+	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, fmt.Errorf("failed to hash password: %w", err)
+	}
+	userID := s.node.Generate().Int64()
+
+	_, err = s.db.Exec(
+		ctx,
+		"INSERT INTO users (user_id, name, username, email, password_hash) VALUES ($1, $2, $3, $4, $5)",
+		int(userID),
+		req.GetName(),
+		req.GetUsername(),
+		req.GetEmail(),
+		string(hashedPassword),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("An error occured while we tried to save your account. Try again later: %w", err)
+	}
+
+	return &pb.RegisterResponse{
+		Msg: "User successfully registered",
 	}, nil
 }

@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package chat;
+
+option go_package = "github.com/ghb-n/veloapp/veloapi/internal/chat/pb;pb";
+
+service ChatService {
+    rpc CreateRoom (CreateRoomRequest) returns (CreateRoomResponse);
+}
+
+message CreateRoomRequest {
+    int64 owner_id = 1;
+    string room_type = 2;
+    string room_privacy = 3;
+    string room_name = 4;
+    string room_avatar = 5;
+    string room_desc = 6;
+}
+
+message CreateRoomResponse {
+    string msg = 1;
+}

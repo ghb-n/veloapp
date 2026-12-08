@@ -21,6 +21,6 @@ WORKDIR /root/
 # Copy the binary from the builder stage
 COPY --from=builder /app/main .
 
-EXPOSE 8081
+EXPOSE 50051
 
 CMD ["./main"]

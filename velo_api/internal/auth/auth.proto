@@ -6,6 +6,7 @@ option go_package = "github.com/ghb-n/veloapp/veloapi/internal/auth/pb;pb";
 
 service AuthService {
 	rpc Login (LoginRequest) returns (LoginResponse);
+	rpc Register (RegisterRequest) returns (RegisterResponse);
 }
 
 message LoginRequest {
@@ -13,7 +14,18 @@ message LoginRequest {
 	string password = 2;
 }
 
+message RegisterRequest{
+    string name = 1;
+    string username = 2;
+    string email = 3;
+    string password = 4;
+}
+
 message LoginResponse {
 	string token = 1;
 	int64  user_id = 2;
+}
+
+message RegisterResponse {
+    string msg = 1;
 }
