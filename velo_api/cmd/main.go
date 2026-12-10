@@ -1,24 +1,30 @@
 package main
 
 import (
-	"fmt"
+	"os"
 
-	"github.com/bwmarrin/snowflake"
 	"github.com/ghb-n/veloapp/veloapi/internal/auth"
+	"github.com/ghb-n/veloapp/veloapi/internal/chat"
+	"github.com/ghb-n/veloapp/veloapi/internal/config"
 	"github.com/ghb-n/veloapp/veloapi/internal/database"
+	"github.com/ghb-n/veloapp/veloapi/internal/idgen"
+	"github.com/ghb-n/veloapp/veloapi/internal/logging"
+	"github.com/ghb-n/veloapp/veloapi/internal/server"
 	"go.uber.org/fx"
 )
 
 func main() {
 	app := fx.New(
-		auth.AuthModule,
+		config.ConfigModule,
+		logging.Module,
+		idgen.Module,
 		database.DatabaseModule,
-
-		fx.Invoke(func(node *snowflake.Node) {
-			id := node.Generate()
-			fmt.Printf("Auth Module initialized! Test snowflake ID: %d\n", id)
-		}),
+		auth.AuthModule,
+		chat.ChatModule,
+		server.ServerModule,
 	)
-
+	if err := app.Err(); err != nil {
+		os.Exit(1)
+	}
 	app.Run()
 }
