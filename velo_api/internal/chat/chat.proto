@@ -6,6 +6,10 @@ option go_package = "github.com/ghb-n/veloapp/veloapi/internal/chat/pb;pb";
 
 service ChatService {
     rpc CreateRoom (CreateRoomRequest) returns (CreateRoomResponse);
+    rpc ListRooms (ListRoomsRequest) returns (ListRoomsResponse);
+    rpc GetRoomMembers (GetRoomMembersRequest) returns (GetRoomMembersResponse);
+    rpc SendMessage (SendMessageRequest) returns (SendMessageResponse);
+    rpc GetMessages (GetMessagesRequest) returns (GetMessagesResponse);
 }
 
 message CreateRoomRequest {
@@ -15,8 +19,70 @@ message CreateRoomRequest {
     string room_name = 4;
     string room_avatar = 5;
     string room_desc = 6;
+    repeated int64 member_ids = 7;
 }
 
 message CreateRoomResponse {
     string msg = 1;
+    int64 room_id = 2;
+}
+
+message Room {
+    int64 chat_id = 1;
+    int64 owner_id = 2;
+    string room_type = 3;
+    string room_privacy = 4;
+    string room_name = 5;
+    string room_avatar = 6;
+    string room_desc = 7;
+    int64 created_at = 8;
+    int32 member_count = 9;
+}
+
+message ListRoomsRequest {}
+
+message ListRoomsResponse {
+    repeated Room rooms = 1;
+}
+
+message GetRoomMembersRequest {
+    int64 room_id = 1;
+}
+
+message RoomMember {
+    int64 user_id = 1;
+    string username = 2;
+    string name = 3;
+    string role = 4;
+}
+
+message GetRoomMembersResponse {
+    repeated RoomMember members = 1;
+}
+
+message Message {
+    int64 message_id = 1;
+    int64 room_id = 2;
+    int64 sender_id = 3;
+    string content = 4;
+    int64 created_at = 5;
+}
+
+message SendMessageRequest {
+    int64 room_id = 1;
+    string content = 2;
+}
+
+message SendMessageResponse {
+    Message message = 1;
+}
+
+message GetMessagesRequest {
+    int64 room_id = 1;
+    int32 limit = 2;
+    int64 before_id = 3;
+}
+
+message GetMessagesResponse {
+    repeated Message messages = 1;
 }
