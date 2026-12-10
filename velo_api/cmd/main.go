@@ -9,6 +9,7 @@ import (
 	"github.com/ghb-n/veloapp/veloapi/internal/database"
 	"github.com/ghb-n/veloapp/veloapi/internal/idgen"
 	"github.com/ghb-n/veloapp/veloapi/internal/logging"
+	"github.com/ghb-n/veloapp/veloapi/internal/presence"
 	"github.com/ghb-n/veloapp/veloapi/internal/server"
 	"go.uber.org/fx"
 )
@@ -21,6 +22,7 @@ func main() {
 		database.DatabaseModule,
 		auth.AuthModule,
 		chat.ChatModule,
+		presence.PresenceModule,
 		server.ServerModule,
 	)
 	if err := app.Err(); err != nil {

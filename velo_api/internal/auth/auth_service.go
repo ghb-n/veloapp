@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.uber.org/zap"
 	"golang.org/x/crypto/bcrypt"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -30,13 +31,14 @@ func init() {
 
 type AuthServiceServer struct {
 	pb.UnimplementedAuthServiceServer
-	db   *pgxpool.Pool
-	node *snowflake.Node
-	cfg  *config.Config
+	db     *pgxpool.Pool
+	node   *snowflake.Node
+	cfg    *config.Config
+	logger *zap.Logger
 }
 
-func NewAuthServiceServer(db *pgxpool.Pool, node *snowflake.Node, cfg *config.Config) *AuthServiceServer {
-	return &AuthServiceServer{db: db, node: node, cfg: cfg}
+func NewAuthServiceServer(db *pgxpool.Pool, node *snowflake.Node, cfg *config.Config, logger *zap.Logger) *AuthServiceServer {
+	return &AuthServiceServer{db: db, node: node, cfg: cfg, logger: logger}
 }
 
 func (s *AuthServiceServer) Register(ctx context.Context, req *pb.RegisterRequest) (*pb.RegisterResponse, error) {
@@ -60,6 +62,7 @@ func (s *AuthServiceServer) Register(ctx context.Context, req *pb.RegisterReques
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), s.cfg.BcryptCost)
 	if err != nil {
+		s.logger.Error("failed to hash password", zap.Error(err))
 		return nil, status.Error(codes.Internal, "failed to hash password")
 	}
 
@@ -73,6 +76,7 @@ func (s *AuthServiceServer) Register(ctx context.Context, req *pb.RegisterReques
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			return nil, status.Error(codes.AlreadyExists, "email or username already in use")
 		}
+		s.logger.Error("failed to create user", zap.Error(err))
 		return nil, status.Error(codes.Internal, "failed to create user")
 	}
 
@@ -97,6 +101,7 @@ func (s *AuthServiceServer) Login(ctx context.Context, req *pb.LoginRequest) (*p
 			_ = bcrypt.CompareHashAndPassword(dummyHash, []byte(password))
 			return nil, status.Error(codes.Unauthenticated, "invalid email or password")
 		}
+		s.logger.Error("login failed", zap.Error(err))
 		return nil, status.Error(codes.Internal, "login failed")
 	}
 
@@ -106,6 +111,7 @@ func (s *AuthServiceServer) Login(ctx context.Context, req *pb.LoginRequest) (*p
 
 	token, err := IssueAccessToken(s.cfg.JWTSecret, userID, s.cfg.JWTAccessTokenTTL)
 	if err != nil {
+		s.logger.Error("failed to issue token", zap.Error(err))
 		return nil, status.Error(codes.Internal, "failed to issue token")
 	}
 

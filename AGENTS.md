@@ -7,7 +7,7 @@ Goal and deadline are defined in `STATUS.md`: finish the **core working version*
 ## Standing instructions (always in effect)
 
 1. **Read `STATUS.md` and `AUDIT.md` (if present) before starting any task.** They define scope and known defects. `AUDIT.md` is gitignored — never commit it.
-2. **Scope discipline.** In scope (explicitly approved 2026-12-10): register/login (real JWT) → create chat room → **messaging backend** (SendMessage / GetMessages / ListRooms, `room_members` + `messages` tables) → **simple Qt Widgets desktop UI** (login/register, room list, chat view, polling via GetMessages). Still out of scope unless the user expands: WebSocket push, attachments, E2E, presence, CI, README rewrite, rich/polished Qt UI, packaging.
+2. **Scope discipline.** In scope (explicitly approved 2026-12-10): register/login (real JWT) → create chat room → **messaging backend** (SendMessage / GetMessages / ListRooms, `room_members` + `messages` tables) → **simple Qt Widgets desktop UI** (login/register, room list, chat view, polling via GetMessages). Still out of scope unless the user expands: WebSocket push, attachments, E2E, receipts, typing indicators, CI, README rewrite, rich/polished Qt UI, packaging. (Presence approved by user 2026-12-10 and implemented.)
 3. **Branch.** Never commit to `master`. Work on a feature branch (currently `feat/chat-ui`). Commit with a concise message matching repo style (`[features] ...` / `[fix] ...`).
 4. **Verify before declaring done.** The definition of done for any change is:
    - `go build ./...` and `go vet ./...` pass in `velo_api/`

@@ -10,6 +10,7 @@ import (
 	"github.com/ghb-n/veloapp/veloapi/internal/chat/pb"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.uber.org/zap"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -19,12 +20,13 @@ var validRoomPrivacy = map[string]bool{"private": true, "public": true}
 
 type ChatServiceServer struct {
 	pb.UnimplementedChatServiceServer
-	db   *pgxpool.Pool
-	node *snowflake.Node
+	db     *pgxpool.Pool
+	node   *snowflake.Node
+	logger *zap.Logger
 }
 
-func NewChatServiceServer(db *pgxpool.Pool, node *snowflake.Node) *ChatServiceServer {
-	return &ChatServiceServer{db: db, node: node}
+func NewChatServiceServer(db *pgxpool.Pool, node *snowflake.Node, logger *zap.Logger) *ChatServiceServer {
+	return &ChatServiceServer{db: db, node: node, logger: logger}
 }
 
 func (s *ChatServiceServer) CreateRoom(ctx context.Context, req *pb.CreateRoomRequest) (*pb.CreateRoomResponse, error) {
@@ -80,6 +82,7 @@ func (s *ChatServiceServer) CreateRoom(ctx context.Context, req *pb.CreateRoomRe
 	if len(memberIDs) > 0 {
 		rows, err := s.db.Query(ctx, "SELECT user_id FROM users WHERE user_id = ANY($1)", memberIDs)
 		if err != nil {
+			s.logger.Error("failed to validate member ids", zap.Error(err))
 			return nil, status.Error(codes.Internal, "failed to validate member ids")
 		}
 		existing := 0
@@ -97,6 +100,7 @@ func (s *ChatServiceServer) CreateRoom(ctx context.Context, req *pb.CreateRoomRe
 	chatID := s.node.Generate().Int64()
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
+		s.logger.Error("failed to begin transaction", zap.Error(err))
 		return nil, status.Error(codes.Internal, "failed to begin transaction")
 	}
 	defer tx.Rollback(ctx)
@@ -107,6 +111,7 @@ func (s *ChatServiceServer) CreateRoom(ctx context.Context, req *pb.CreateRoomRe
 		chatID, ownerID, roomType, roomPrivacy, name, avatar, desc,
 	)
 	if err != nil {
+		s.logger.Error("failed to create room", zap.Error(err))
 		return nil, status.Error(codes.Internal, "failed to create room")
 	}
 
@@ -114,6 +119,7 @@ func (s *ChatServiceServer) CreateRoom(ctx context.Context, req *pb.CreateRoomRe
 		"INSERT INTO room_members (room_id, user_id, role) VALUES ($1, $2, 'owner')",
 		chatID, ownerID,
 	); err != nil {
+		s.logger.Error("failed to add room owner", zap.Error(err))
 		return nil, status.Error(codes.Internal, "failed to add room owner")
 	}
 	for _, id := range memberIDs {
@@ -121,10 +127,12 @@ func (s *ChatServiceServer) CreateRoom(ctx context.Context, req *pb.CreateRoomRe
 			"INSERT INTO room_members (room_id, user_id, role) VALUES ($1, $2, 'member')",
 			chatID, id,
 		); err != nil {
+			s.logger.Error("failed to add room member", zap.Error(err))
 			return nil, status.Error(codes.Internal, "failed to add room member")
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
+		s.logger.Error("failed to create room", zap.Error(err))
 		return nil, status.Error(codes.Internal, "failed to create room")
 	}
 
@@ -146,6 +154,7 @@ func (s *ChatServiceServer) ListRooms(ctx context.Context, req *pb.ListRoomsRequ
 		JOIN room_members m ON m.room_id = r.chat_id AND m.user_id = $1
 		ORDER BY r.chat_id DESC`, userID)
 	if err != nil {
+		s.logger.Error("failed to list rooms", zap.Error(err))
 		return nil, status.Error(codes.Internal, "failed to list rooms")
 	}
 	defer rows.Close()
@@ -155,6 +164,7 @@ func (s *ChatServiceServer) ListRooms(ctx context.Context, req *pb.ListRoomsRequ
 		var room pb.Room
 		if err := rows.Scan(&room.ChatId, &room.OwnerId, &room.RoomType, &room.RoomPrivacy,
 			&room.RoomName, &room.RoomAvatar, &room.RoomDesc, &room.CreatedAt, &room.MemberCount); err != nil {
+			s.logger.Error("failed to read rooms", zap.Error(err))
 			return nil, status.Error(codes.Internal, "failed to read rooms")
 		}
 		resp.Rooms = append(resp.Rooms, &room)
@@ -180,6 +190,7 @@ func (s *ChatServiceServer) GetRoomMembers(ctx context.Context, req *pb.GetRoomM
 		WHERE m.room_id = $1
 		ORDER BY m.role = 'owner' DESC, u.username ASC`, req.GetRoomId())
 	if err != nil {
+		s.logger.Error("failed to load members", zap.Error(err))
 		return nil, status.Error(codes.Internal, "failed to load members")
 	}
 	defer rows.Close()
@@ -188,6 +199,7 @@ func (s *ChatServiceServer) GetRoomMembers(ctx context.Context, req *pb.GetRoomM
 	for rows.Next() {
 		m := &pb.RoomMember{}
 		if err := rows.Scan(&m.UserId, &m.Username, &m.Name, &m.Role); err != nil {
+			s.logger.Error("failed to read members", zap.Error(err))
 			return nil, status.Error(codes.Internal, "failed to read members")
 		}
 		resp.Members = append(resp.Members, m)
@@ -219,6 +231,7 @@ func (s *ChatServiceServer) SendMessage(ctx context.Context, req *pb.SendMessage
 		messageID, req.GetRoomId(), senderID, content,
 	).Scan(&createdUnix)
 	if err != nil {
+		s.logger.Error("failed to store message", zap.Error(err))
 		return nil, status.Error(codes.Internal, "failed to store message")
 	}
 
@@ -266,6 +279,7 @@ func (s *ChatServiceServer) GetMessages(ctx context.Context, req *pb.GetMessages
 			ORDER BY message_id DESC LIMIT $2`, req.GetRoomId(), limit)
 	}
 	if err != nil {
+		s.logger.Error("failed to load messages", zap.Error(err))
 		return nil, status.Error(codes.Internal, "failed to load messages")
 	}
 	defer rows.Close()
@@ -274,6 +288,7 @@ func (s *ChatServiceServer) GetMessages(ctx context.Context, req *pb.GetMessages
 	for rows.Next() {
 		m := &pb.Message{}
 		if err := rows.Scan(&m.MessageId, &m.RoomId, &m.SenderId, &m.Content, &m.CreatedAt); err != nil {
+			s.logger.Error("failed to read messages", zap.Error(err))
 			return nil, status.Error(codes.Internal, "failed to read messages")
 		}
 		messages = append(messages, m)
@@ -293,6 +308,7 @@ func (s *ChatServiceServer) requireMembership(ctx context.Context, roomID, userI
 		roomID, userID,
 	).Scan(&exists)
 	if err != nil {
+		s.logger.Error("failed to check room membership", zap.Error(err))
 		return status.Error(codes.Internal, "failed to check room membership")
 	}
 	if !exists {
