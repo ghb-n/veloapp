@@ -46,7 +46,8 @@ func (s *PresenceServiceServer) Heartbeat(ctx context.Context, req *pb.Heartbeat
 }
 
 func (s *PresenceServiceServer) GetPresence(ctx context.Context, req *pb.GetPresenceRequest) (*pb.GetPresenceResponse, error) {
-	if _, ok := auth.UserIDFromContext(ctx); !ok {
+	callerID, ok := auth.UserIDFromContext(ctx)
+	if !ok {
 		return nil, status.Error(codes.Unauthenticated, "missing authenticated user")
 	}
 
@@ -69,9 +70,41 @@ func (s *PresenceServiceServer) GetPresence(ctx context.Context, req *pb.GetPres
 		return nil, status.Error(codes.InvalidArgument, "user_ids limited to 200 entries")
 	}
 
+	// Privacy: only reveal real presence for the caller and for users who
+	// share at least one room with them. Anyone else is reported as offline
+	// with last_seen_at = 0.
+	visibleRows, err := s.db.Query(ctx,
+		`SELECT DISTINCT m2.user_id
+		 FROM room_members m1 JOIN room_members m2 ON m1.room_id = m2.room_id
+		 WHERE m1.user_id = $1 AND m2.user_id = ANY($2)`, callerID, ids)
+	if err != nil {
+		s.logger.Error("presence visibility lookup failed", zap.Error(err))
+		return nil, status.Error(codes.Internal, "failed to load presence")
+	}
+	visible := map[int64]bool{callerID: true}
+	for visibleRows.Next() {
+		var id int64
+		if err := visibleRows.Scan(&id); err != nil {
+			visibleRows.Close()
+			s.logger.Error("presence visibility scan failed", zap.Error(err))
+			return nil, status.Error(codes.Internal, "failed to load presence")
+		}
+		visible[id] = true
+	}
+	visibleRows.Close()
+	if err := visibleRows.Err(); err != nil {
+		s.logger.Error("presence visibility iteration failed", zap.Error(err))
+		return nil, status.Error(codes.Internal, "failed to load presence")
+	}
+
+	visibleIDs := make([]int64, 0, len(visible))
+	for id := range visible {
+		visibleIDs = append(visibleIDs, id)
+	}
+
 	rows, err := s.db.Query(ctx,
 		`SELECT user_id, COALESCE(EXTRACT(EPOCH FROM last_seen_at)::BIGINT, 0)
-		 FROM users WHERE user_id = ANY($1)`, ids)
+		 FROM users WHERE user_id = ANY($1)`, visibleIDs)
 	if err != nil {
 		s.logger.Error("presence lookup failed", zap.Error(err))
 		return nil, status.Error(codes.Internal, "failed to load presence")

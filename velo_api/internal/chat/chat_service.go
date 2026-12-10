@@ -8,6 +8,7 @@ import (
 	"github.com/bwmarrin/snowflake"
 	"github.com/ghb-n/veloapp/veloapi/internal/auth"
 	"github.com/ghb-n/veloapp/veloapi/internal/chat/pb"
+	"github.com/ghb-n/veloapp/veloapi/internal/validate"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.uber.org/zap"
@@ -55,13 +56,22 @@ func (s *ChatServiceServer) CreateRoom(ctx context.Context, req *pb.CreateRoomRe
 	if len(roomName) > 30 {
 		return nil, status.Error(codes.InvalidArgument, "room_name must be at most 30 characters")
 	}
+	if validate.HasControlChars(roomName, false) {
+		return nil, status.Error(codes.InvalidArgument, "room_name contains invalid characters")
+	}
 	roomAvatar := strings.TrimSpace(req.GetRoomAvatar())
 	if len(roomAvatar) > 255 {
 		return nil, status.Error(codes.InvalidArgument, "room_avatar must be at most 255 characters")
 	}
+	if validate.HasControlChars(roomAvatar, false) {
+		return nil, status.Error(codes.InvalidArgument, "room_avatar contains invalid characters")
+	}
 	roomDesc := strings.TrimSpace(req.GetRoomDesc())
 	if len(roomDesc) > 2000 {
 		return nil, status.Error(codes.InvalidArgument, "room_desc must be at most 2000 characters")
+	}
+	if validate.HasControlChars(roomDesc, false) {
+		return nil, status.Error(codes.InvalidArgument, "room_desc contains invalid characters")
 	}
 
 	memberSet := map[int64]struct{}{}
@@ -215,6 +225,10 @@ func (s *ChatServiceServer) SendMessage(ctx context.Context, req *pb.SendMessage
 	content := strings.TrimSpace(req.GetContent())
 	if content == "" || len(content) > 4000 {
 		return nil, status.Error(codes.InvalidArgument, "content must be 1-4000 characters")
+	}
+	// Allow newlines (multi-line messages) but reject other control characters.
+	if validate.HasControlChars(content, true) {
+		return nil, status.Error(codes.InvalidArgument, "content contains invalid characters")
 	}
 	if req.GetRoomId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "room_id must be positive")

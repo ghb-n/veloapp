@@ -26,8 +26,10 @@ func NewPool(lc fx.Lifecycle, cfg *config.Config) (*pgxpool.Pool, error) {
 	if err != nil {
 		return nil, fmt.Errorf("invalid DATABASE_URL: %w", err)
 	}
-	poolCfg.MaxConns = 10
-	poolCfg.MinConns = 1
+	poolCfg.MaxConns = cfg.DBMaxConns
+	poolCfg.MinConns = cfg.DBMinConns
+	poolCfg.MaxConnLifetime = cfg.DBConnMaxLifetime
+	poolCfg.MaxConnIdleTime = cfg.DBConnMaxIdleTime
 
 	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {

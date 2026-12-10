@@ -372,7 +372,7 @@ void MainWindow::HandleRegister() {
 
 void MainWindow::HandleLogout() {
   poll_timer_.stop();
-  client_.SetToken("");
+  client_.ClearToken();
   user_id_ = 0;
   user_email_.clear();
   current_room_id_ = 0;

@@ -2,6 +2,7 @@
 
 #include <grpcpp/grpcpp.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -48,7 +49,18 @@ class GrpcClient {
                 const std::string& email, const std::string& password,
                 std::string& message_out, std::string& error_out);
 
-  void SetToken(const std::string& token) { token_ = token; }
+  ~GrpcClient() { ClearToken(); }
+  // Tokens live in memory only (never written to disk). Overwriting before
+  // replacing/clearing limits how long stale bytes linger in the heap.
+  void SetToken(const std::string& token) {
+    std::fill(token_.begin(), token_.end(), '\0');
+    token_ = token;
+  }
+  void ClearToken() {
+    std::fill(token_.begin(), token_.end(), '\0');
+    token_.clear();
+    token_.shrink_to_fit();
+  }
   bool HasToken() const { return !token_.empty(); }
 
   bool ListRoomMembers(std::int64_t room_id, std::vector<MemberInfo>& members_out,
