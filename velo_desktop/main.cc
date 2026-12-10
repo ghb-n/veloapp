@@ -1,11 +1,20 @@
+// Velo desktop smoke client.
+// Usage:
+//   ./VeloApp <email> <password>                 create account is NOT attempted; logs in
+//   ./VeloApp --register <name> <username> <email> <password>
+//
+// Reads the server address from VELO_SERVER (default: localhost:50051).
+
 #include <grpcpp/client_context.h>
+#include <grpcpp/grpcpp.h>
+
+#include <cstdlib>
 #include <iostream>
 #include <memory>
 #include <string>
 
-#include <grpcpp/grpcpp.h>
-#include "auth.pb.h"
 #include "auth.grpc.pb.h"
+#include "auth.pb.h"
 
 using grpc::Channel;
 using grpc::ClientContext;
@@ -16,10 +25,17 @@ using auth::LoginResponse;
 using auth::RegisterRequest;
 using auth::RegisterResponse;
 
+namespace {
+
+std::string ServerAddress() {
+  const char* env = std::getenv("VELO_SERVER");
+  return (env && *env) ? std::string(env) : "localhost:50051";
+}
+
 class AuthClient {
  public:
-  AuthClient(std::shared_ptr<Channel> channel)
-      : stub_(AuthService::NewStub(channel)) {}
+  explicit AuthClient(std::shared_ptr<Channel> channel)
+      : stub_(AuthService::NewStub(std::move(channel))) {}
 
   bool Login(const std::string& email, const std::string& password) {
     LoginRequest request;
@@ -28,52 +44,69 @@ class AuthClient {
 
     LoginResponse reply;
     ClientContext context;
-
     Status status = stub_->Login(&context, request, &reply);
 
     if (status.ok()) {
-      std::cout << "Login Success! Token: " << reply.token()
-                << " | User ID: " << reply.user_id() << std::endl;
+      std::cout << "Login success | user_id: " << reply.user_id() << "\n"
+                << "Token: " << reply.token() << std::endl;
       return true;
-    } else {
-      std::cout << "RPC failed: " << status.error_message() << std::endl;
-      return false;
     }
+    std::cerr << "Login failed (" << static_cast<int>(status.error_code())
+              << "): " << status.error_message() << std::endl;
+    return false;
   }
 
-  bool Register(const std::string& name, const std::string& username, const std::string& email, const std::string& password) {
-      RegisterRequest request;
-      request.set_name(name);
-      request.set_username(username);
-      request.set_email(email);
-      request.set_password(password);
+  bool Register(const std::string& name, const std::string& username,
+                const std::string& email, const std::string& password) {
+    RegisterRequest request;
+    request.set_name(name);
+    request.set_username(username);
+    request.set_email(email);
+    request.set_password(password);
 
-      RegisterResponse reply;
-      ClientContext context;
+    RegisterResponse reply;
+    ClientContext context;
+    Status status = stub_->Register(&context, request, &reply);
 
-      Status status = stub_->Register(&context, request, &reply);
-
-      if (status.ok()) {
-          std::cout << "Register Success! Message: " << reply.msg() << std::endl;
-          return true;
-      } else {
-          std::cout << "RPC Failed: " << status.error_message() << std::endl;
-          return false;
-      }
+    if (status.ok()) {
+      std::cout << "Register success: " << reply.msg() << std::endl;
+      return true;
+    }
+    std::cerr << "Register failed (" << static_cast<int>(status.error_code())
+              << "): " << status.error_message() << std::endl;
+    return false;
   }
 
  private:
   std::unique_ptr<AuthService::Stub> stub_;
 };
 
+void PrintUsage(const char* prog) {
+  std::cerr << "Usage:\n"
+            << "  " << prog << " <email> <password>\n"
+            << "  " << prog
+            << " --register <name> <username> <email> <password>\n"
+            << "Server address via VELO_SERVER env var (default localhost:50051).\n";
+}
+
+}  // namespace
+
 int main(int argc, char** argv) {
-  // Connect to the Go gRPC server running locally on port 50051
-  std::string target_str = "localhost:50051";
-  AuthClient client(
-      grpc::CreateChannel(target_str, grpc::InsecureChannelCredentials()));
+  AuthClient client(grpc::CreateChannel(ServerAddress(),
+                                        grpc::InsecureChannelCredentials()));
 
-  std::cout << "Attempting to log in via gRPC..." << std::endl;
-  client.Register("Ivan", "ivanivanov", "ivan@velo.app", "minecraft123");
+  std::string cmd(argv[1] ? argv[1] : "");
+  if (cmd == "--register") {
+    if (argc != 6) {
+      PrintUsage(argv[0]);
+      return 2;
+    }
+    return client.Register(argv[2], argv[3], argv[4], argv[5]) ? 0 : 1;
+  }
 
-  return 0;
+  if (argc != 3) {
+    PrintUsage(argv[0]);
+    return 2;
+  }
+  return client.Login(argv[1], argv[2]) ? 0 : 1;
 }

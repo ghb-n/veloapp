@@ -2,40 +2,65 @@ package database
 
 import (
 	"context"
+	"embed"
 	"fmt"
 
 	"github.com/ghb-n/veloapp/veloapi/internal/config"
-	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
 	"go.uber.org/fx"
 )
 
-var DatabaseModule = fx.Module("database",
-	// 1. Pass config module directly, not via fx.Provide
-	config.ConfigModule,
+//go:embed db/migrations/*.sql
+var migrationsFS embed.FS
 
-	// 2. Provide the database connection constructor
-	fx.Provide(NewDatabaseConn),
+var DatabaseModule = fx.Module("database",
+	fx.Provide(NewPool),
 )
 
-// NewDatabaseConn returns *pgx.Conn so other modules can inject it
-func NewDatabaseConn(lc fx.Lifecycle, cfg *config.Config) (*pgx.Conn, error) {
+func NewPool(lc fx.Lifecycle, cfg *config.Config) (*pgxpool.Pool, error) {
 	ctx := context.Background()
 
-	conn, err := pgx.Connect(ctx, cfg.DatabaseUrl)
+	poolCfg, err := pgxpool.ParseConfig(cfg.DatabaseURL)
+	if err != nil {
+		return nil, fmt.Errorf("invalid DATABASE_URL: %w", err)
+	}
+	poolCfg.MaxConns = 10
+	poolCfg.MinConns = 1
+
+	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {
 		return nil, fmt.Errorf("unable to connect to database: %w", err)
 	}
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("unable to ping database: %w", err)
+	}
 
-	// Use fx.Lifecycle to cleanly close the connection when the app stops
+	if err := runMigrations(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("unable to apply migrations: %w", err)
+	}
+
 	lc.Append(fx.Hook{
-		OnStart: func(ctx context.Context) error {
-			fmt.Println("Connected to Database")
-			return nil
-		},
 		OnStop: func(ctx context.Context) error {
-			return conn.Close(ctx)
+			pool.Close()
+			return nil
 		},
 	})
 
-	return conn, nil
+	return pool, nil
+}
+
+func runMigrations(pool *pgxpool.Pool) error {
+	sqlDB := stdlib.OpenDBFromPool(pool)
+	defer sqlDB.Close()
+
+	goose.SetBaseFS(migrationsFS)
+	goose.SetLogger(goose.NopLogger())
+	if err := goose.SetDialect("postgres"); err != nil {
+		return err
+	}
+	return goose.Up(sqlDB, "db/migrations")
 }
