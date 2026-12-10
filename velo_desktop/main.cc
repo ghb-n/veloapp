@@ -1,112 +1,65 @@
-// Velo desktop smoke client.
-// Usage:
-//   ./VeloApp <email> <password>                 create account is NOT attempted; logs in
-//   ./VeloApp --register <name> <username> <email> <password>
-//
-// Reads the server address from VELO_SERVER (default: localhost:50051).
-
-#include <grpcpp/client_context.h>
-#include <grpcpp/grpcpp.h>
+#include <QApplication>
+#include <QTimer>
 
 #include <cstdlib>
-#include <iostream>
-#include <memory>
-#include <string>
+#include <cstring>
 
-#include "auth.grpc.pb.h"
-#include "auth.pb.h"
+#include "mainwindow.h"
 
-using grpc::Channel;
-using grpc::ClientContext;
-using grpc::Status;
-using auth::AuthService;
-using auth::LoginRequest;
-using auth::LoginResponse;
-using auth::RegisterRequest;
-using auth::RegisterResponse;
-
-namespace {
-
-std::string ServerAddress() {
-  const char* env = std::getenv("VELO_SERVER");
-  return (env && *env) ? std::string(env) : "localhost:50051";
-}
-
-class AuthClient {
- public:
-  explicit AuthClient(std::shared_ptr<Channel> channel)
-      : stub_(AuthService::NewStub(std::move(channel))) {}
-
-  bool Login(const std::string& email, const std::string& password) {
-    LoginRequest request;
-    request.set_email(email);
-    request.set_password(password);
-
-    LoginResponse reply;
-    ClientContext context;
-    Status status = stub_->Login(&context, request, &reply);
-
-    if (status.ok()) {
-      std::cout << "Login success | user_id: " << reply.user_id() << "\n"
-                << "Token: " << reply.token() << std::endl;
-      return true;
-    }
-    std::cerr << "Login failed (" << static_cast<int>(status.error_code())
-              << "): " << status.error_message() << std::endl;
-    return false;
-  }
-
-  bool Register(const std::string& name, const std::string& username,
-                const std::string& email, const std::string& password) {
-    RegisterRequest request;
-    request.set_name(name);
-    request.set_username(username);
-    request.set_email(email);
-    request.set_password(password);
-
-    RegisterResponse reply;
-    ClientContext context;
-    Status status = stub_->Register(&context, request, &reply);
-
-    if (status.ok()) {
-      std::cout << "Register success: " << reply.msg() << std::endl;
-      return true;
-    }
-    std::cerr << "Register failed (" << static_cast<int>(status.error_code())
-              << "): " << status.error_message() << std::endl;
-    return false;
-  }
-
- private:
-  std::unique_ptr<AuthService::Stub> stub_;
-};
-
-void PrintUsage(const char* prog) {
-  std::cerr << "Usage:\n"
-            << "  " << prog << " <email> <password>\n"
-            << "  " << prog
-            << " --register <name> <username> <email> <password>\n"
-            << "Server address via VELO_SERVER env var (default localhost:50051).\n";
-}
-
-}  // namespace
-
+// Hidden flags for capturing screenshots without a display:
+//   --screenshot <path>   grab the window after a delay and save as image, then quit
+//   --delay <ms>          delay before grabbing (default 1500)
+//   --login <email> <password>
+//   --room <room_id>      select this room after login
+// Render offscreen with QT_QPA_PLATFORM=offscreen.
 int main(int argc, char** argv) {
-  AuthClient client(grpc::CreateChannel(ServerAddress(),
-                                        grpc::InsecureChannelCredentials()));
+  QApplication app(argc, argv);
+  app.setApplicationName("velo");
+  app.setOrganizationName("veloapp");
 
-  std::string cmd(argv[1] ? argv[1] : "");
-  if (cmd == "--register") {
-    if (argc != 6) {
-      PrintUsage(argv[0]);
-      return 2;
+  QString screenshot_path;
+  int delay_ms = 1500;
+  std::string login_email, login_password;
+  std::int64_t room_id = 0;
+
+  for (int i = 1; i < argc; ++i) {
+    const std::string arg = argv[i];
+    auto next = [&](const char* flag) -> std::string {
+      if (i + 1 >= argc) {
+        qFatal("missing value for %s", flag);
+      }
+      return argv[++i];
+    };
+    if (arg == "--screenshot") {
+      screenshot_path = QString::fromStdString(next("--screenshot"));
+    } else if (arg == "--delay") {
+      delay_ms = std::atoi(next("--delay").c_str());
+    } else if (arg == "--login") {
+      login_email = next("--login");
+      login_password = next("--login");
+    } else if (arg == "--room") {
+      room_id = std::atoll(next("--room").c_str());
     }
-    return client.Register(argv[2], argv[3], argv[4], argv[5]) ? 0 : 1;
   }
 
-  if (argc != 3) {
-    PrintUsage(argv[0]);
-    return 2;
+  MainWindow window;
+  window.resize(1000, 640);
+  window.show();
+
+  if (!login_email.empty()) {
+    window.PerformLogin(login_email, login_password);
   }
-  return client.Login(argv[1], argv[2]) ? 0 : 1;
+  if (room_id != 0) {
+    window.SelectRoomById(room_id);
+  }
+
+  if (!screenshot_path.isEmpty()) {
+    MainWindow* w = &window;
+    QTimer::singleShot(delay_ms, [&app, w, screenshot_path]() {
+      w->grab().save(screenshot_path);
+      app.quit();
+    });
+  }
+
+  return app.exec();
 }

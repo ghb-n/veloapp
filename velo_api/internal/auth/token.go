@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strconv"
@@ -9,7 +11,18 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-const Issuer = "velo-api"
+const (
+	Issuer   = "velo-api"
+	Audience = "velo-api"
+)
+
+func newJTI() (string, error) {
+	buf := make([]byte, 16)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(buf), nil
+}
 
 type Claims struct {
 	UserID int64 `json:"uid"`
@@ -21,11 +34,17 @@ func IssueAccessToken(secret string, userID int64, ttl time.Duration) (string, e
 		return "", errors.New("user id must be positive")
 	}
 	now := time.Now()
+	jti, err := newJTI()
+	if err != nil {
+		return "", fmt.Errorf("failed to generate token id: %w", err)
+	}
 	claims := Claims{
 		UserID: userID,
 		RegisteredClaims: jwt.RegisteredClaims{
+			ID:        jti,
 			Issuer:    Issuer,
 			Subject:   strconv.FormatInt(userID, 10),
+			Audience:  jwt.ClaimStrings{Audience},
 			IssuedAt:  jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(now.Add(ttl)),
 		},
@@ -40,7 +59,7 @@ func ParseAccessToken(secret, tokenString string) (*Claims, error) {
 			return nil, fmt.Errorf("unexpected signing method: %v", t.Header["alg"])
 		}
 		return []byte(secret), nil
-	}, jwt.WithIssuer(Issuer))
+	}, jwt.WithIssuer(Issuer), jwt.WithAudience(Audience), jwt.WithExpirationRequired())
 	if err != nil {
 		return nil, err
 	}

@@ -206,7 +206,7 @@ All configuration is via environment variables. Two template files are provided:
 | `LOG_LEVEL` | Zap log level | `info` |
 | `RATE_LIMIT_RPM` | Requests/minute per IP | `100` |
 
-> **Production**: Use [Docker Secrets](https://docs.docker.com/compose/use-secrets/) instead of `.env` files. See `docker-compose.example.yml` for reference.
+> **Production**: Use [Docker Secrets](https://docs.docker.com/compose/use-secrets/) instead of `.env` files.
 
 ---
 
@@ -289,8 +289,7 @@ veloapp/
 │   ├── include/                # Headers
 │   ├── CMakeLists.txt
 │   └── Dockerfile              # Client container (planned)
-├── docker-compose.yml          # Development stack
-├── docker-compose.example.yml  # Production reference
+├── docker-compose.yml          # Development + deployment stack
 ├── .env.example
 ├── .dockerignore
 ├── .gitignore
@@ -372,8 +371,8 @@ clang-format -i src/**/*.cpp include/**/*.h
 # Build production image (distroless)
 docker build -t veloapi:v1.0.0 -f velo_api/Dockerfile --target production velo_api
 
-# Deploy with production compose
-docker-compose -f docker-compose.example.yml up -d
+# Deploy with the compose stack
+docker compose up -d --build
 ```
 
 ### Kubernetes

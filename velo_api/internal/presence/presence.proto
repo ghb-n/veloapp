@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package presence;
+
+option go_package = "github.com/ghb-n/veloapp/veloapi/internal/presence/pb;pb";
+
+service PresenceService {
+    rpc Heartbeat (HeartbeatRequest) returns (HeartbeatResponse);
+    rpc GetPresence (GetPresenceRequest) returns (GetPresenceResponse);
+}
+
+message HeartbeatRequest {}
+
+message HeartbeatResponse {
+    int64 last_seen_at = 1;
+}
+
+message GetPresenceRequest {
+    repeated int64 user_ids = 1;
+}
+
+message UserPresence {
+    int64 user_id = 1;
+    bool online = 2;
+    int64 last_seen_at = 3;
+}
+
+message GetPresenceResponse {
+    repeated UserPresence presence = 1;
+}
