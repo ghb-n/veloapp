@@ -1,0 +1,112 @@
+name: CI
+
+on:
+  push:
+    branches: [master, 'feat/**']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GO_VERSION: '1.26'
+
+jobs:
+  api:
+    name: Go API (build / vet / test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: velo_api/go.sum
+
+      - name: Download modules
+        working-directory: velo_api
+        run: go mod download
+
+      - name: Build
+        working-directory: velo_api
+        run: go build ./...
+
+      - name: Vet
+        working-directory: velo_api
+        run: go vet ./...
+
+      - name: Test
+        working-directory: velo_api
+        run: go test ./... -race -count=1
+
+  desktop:
+    name: Qt desktop client (C++20 build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt 6, gRPC and protobuf
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            qt6-base-dev \
+            libgrpc++-dev \
+            libprotobuf-dev \
+            protobuf-compiler \
+            cmake \
+            pkg-config \
+            ninja-build
+
+      - name: Configure
+        working-directory: velo_desktop
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        working-directory: velo_desktop
+        run: cmake --build build
+
+      - name: Smoke launch (offscreen)
+        working-directory: velo_desktop
+        run: |
+          QT_QPA_PLATFORM=offscreen timeout 20 ./build/VeloApp --screenshot ci_auth.png --delay 800
+          test -s ci_auth.png || { echo "VeloApp produced no screenshot"; exit 1; }
+
+  smoke:
+    name: End-to-end gRPC smoke test
+    runs-on: ubuntu-latest
+    needs: api
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create velo_api/.env for the stack
+        run: |
+          cp velo_api/.env.example velo_api/.env
+          grep -qx 'JWT_SECRET=.*' velo_api/.env && sed -i "s|^JWT_SECRET=.*|JWT_SECRET=ci-smoke-secret-$(openssl rand -hex 8)|" velo_api/.env
+
+      - name: Start stack
+        run: docker compose up -d --build --wait
+
+      - name: Show API logs
+        if: always()
+        run: docker compose logs api
+
+      - name: Install grpcurl
+        run: |
+          go install github.com/fullstorydev/grpcurl/cmd/grpcurl@latest
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Run smoke test
+        run: bash scripts/smoke.sh
+
+      - name: Collect logs on failure
+        if: failure()
+        run: |
+          docker compose logs api db
+          docker compose down -v
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
